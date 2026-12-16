@@ -5,6 +5,7 @@ from djsden.utils import make_stay_id
 from djsden.clients import load_clients_from_airtable
 from djsden.rabbits import load_rabbits_from_airtable
 from djsden.guests import load_guests_from_airtable
+from djsden.stays import load_stays_from_airtable
 
 import sys
 from pprint import pprint
@@ -72,3 +73,12 @@ if __name__ == "__main__":
     assert dj_and_deanna.name == "DJ & Deanna"
     assert dj_and_deanna.notes == "The OGs"
 
+
+    # Stays
+    airtable_stays_by_key, airtable_stays_by_id, airtable_stays_errors = load_stays_from_airtable(api_token, base_id)
+    pprint(airtable_stays_by_key, width=100, sort_dicts=False)
+    assert not airtable_stays_errors
+    dj_and_deanna_stay = next((r for r in airtable_stays_by_id.values() if r.guest_name == "DJ & Deanna"), None)
+    assert dj_and_deanna_stay is not None
+    assert dj_and_deanna_stay.client_name == "Ray Milkey"
+    assert "Administer Medications ($5/night)" in dj_and_deanna_stay.extras

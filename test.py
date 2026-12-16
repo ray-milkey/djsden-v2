@@ -4,6 +4,8 @@ from djsden.utils import make_rabbit_key
 from djsden.utils import make_stay_id
 from djsden.clients import load_clients_from_airtable
 from djsden.rabbits import load_rabbits_from_airtable
+from djsden.guests import load_guests_from_airtable
+
 import sys
 from pprint import pprint
 
@@ -26,6 +28,7 @@ if __name__ == "__main__":
     if not base_id:
         raise RuntimeError("Missing DJSDEN_BASE_ID in environment or .env")
 
+    # Clients
     airtable_clients, airtable_clients_errors = load_clients_from_airtable(api_token, base_id)
     pprint(airtable_clients, width=100, sort_dicts=False)
     assert not airtable_clients_errors
@@ -34,6 +37,7 @@ if __name__ == "__main__":
     assert len(clients) == 1
     assert clients[0].canon_email == "raymilkey@gmail.com"
 
+    # Rabbits
     airtable_rabbits_by_key, airtable_rabbits_by_id, airtable_rabbits_errors = load_rabbits_from_airtable(api_token, base_id)
     pprint(airtable_rabbits_by_id, width=100, sort_dicts=False)
     assert not airtable_rabbits_errors
@@ -51,10 +55,20 @@ if __name__ == "__main__":
     assert "Orchard Grass" in dj.hay, f"Expected 'Orchard Grass' in DJ's hay list: {dj.hay}"
 
     deanna = next((r for r in airtable_rabbits_by_id.values() if r.rabbit_name == "Deanna"), None)
-    assert deanna is not None, "Expected a rabbit named 'DJ' in rabbits_by_id"
+    assert deanna is not None, "Expected a rabbit named 'Deanna' in rabbits_by_id"
     assert deanna.greens_schedule == "Both"
     assert deanna.pellets_schedule == "Both"
     assert deanna.pellets == "Supreme Selective"
     assert "Oat" in deanna.hay, f"Expected 'Oat' in Deanna's hay list: {deanna.hay}"
     assert "Timothy" in deanna.hay, f"Expected 'Timothy' in Deanna's hay list: {deanna.hay}"
+
+    # Guests
+    airtable_guests_by_key, airtable_guests_by_id, errors = load_guests_from_airtable(api_token, base_id)
+    pprint(airtable_guests_by_key, width=100, sort_dicts=False)
+    assert not airtable_clients_errors
+
+    dj_and_deanna = next((r for r in airtable_guests_by_id.values() if r.name == "DJ & Deanna"), None)
+    assert dj_and_deanna is not None, "Expected a rabbit named 'DJ' in rabbits_by_id"
+    assert dj_and_deanna.name == "DJ & Deanna"
+    assert dj_and_deanna.notes == "The OGs"
 

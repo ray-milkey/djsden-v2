@@ -9,6 +9,12 @@ def normalize_rabbit_name(rabbit_name: str) -> str:
     collapsed = re.sub(r"\s+", " ", cleaned).strip()
     return collapsed.title()
 
+def normalize_whitespace(value: str | None) -> str:
+    """Collapse runs of whitespace (spaces, tabs, newlines) and strip ends."""
+    if not value:
+        return ""
+    return " ".join(value.split())
+
 def parse_rabbit_names(raw_names: str) -> list[str]:
     """Split a form name string on commas, '&', or 'and', canonicalizing each entry."""
     if not raw_names:

@@ -3,6 +3,7 @@ from djsden.rabbits import load_rabbits_from_airtable
 from djsden.guests import load_guests_from_airtable
 from djsden.stays import load_stays_from_airtable
 from djsden.resolve import resolve_links
+from djsden.registration_row import RegistrationRow, load_registrations_csv, build_registration_import_plan
 
 from pprint import pprint
 
@@ -15,6 +16,8 @@ if __name__ == "__main__":
 
     api_token = os.environ.get("AIRTABLE_API_TOKEN", "").strip()
     base_id = os.environ.get("DJSDEN_BASE_ID", "").strip()
+
+    registrations_file = "test_registrations.csv"
 
     if not api_token:
         raise RuntimeError("Missing AIRTABLE_API_TOKEN in environment or .env")
@@ -93,3 +96,25 @@ if __name__ == "__main__":
     stay = next(iter(airtable_stays_by_id.values()))
     assert stay.guests
     assert stay.guests[0].name == "DJ & Deanna"
+
+    clients_by_email, clients_by_id, client_errors = load_clients_from_airtable(
+        api_token, base_id
+    )
+    rabbits_by_key, rabbits_by_id, rabbit_errors = load_rabbits_from_airtable(
+        api_token, base_id
+    )
+
+    reg_rows, reg_errors = load_registrations_csv(registrations_file)
+    plan = build_registration_import_plan(reg_rows, clients_by_email, rabbits_by_key)
+    plan.parse_errors.extend(reg_errors)
+
+    print(f"New clients:     {len(plan.new_clients)}")
+    print(f"Updated clients: {len(plan.updated_clients)}")
+    print(f"New rabbits:     {len(plan.new_rabbits)}")
+    print(f"Updated rabbits: {len(plan.updated_rabbits)}")
+    print(f"Parse errors:    {len(plan.parse_errors)}")
+
+    for c in plan.new_clients:
+        print("New client:", c.canon_email, c)
+    for r in plan.new_rabbits:
+        print("New rabbit:", r["key"], r)

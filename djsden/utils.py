@@ -154,3 +154,55 @@ def resolve_ids(
 
     return resolved
 
+def normalize_phone(raw: str | None) -> str:
+    """Normalize a 10-digit (or leading-1 11-digit) phone number to '(555) 555-1212'.
+
+    Returns an empty string when input is empty/None, or raises ValueError
+    when digits cannot form a standard 10-digit NANP number.
+    """
+    if not raw:
+        return ""
+
+    digits = "".join(ch for ch in str(raw) if ch.isdigit())
+
+    if len(digits) == 11 and digits.startswith("1"):
+        digits = digits[1:]
+
+    if len(digits) != 10:
+        raise ValueError(f"Invalid phone number {raw!r}: expected 10 digits, got {len(digits)}")
+
+    area = digits[:3]
+    exchange = digits[3:6]
+    subscriber = digits[6:]
+    return f"({area}) {exchange}-{subscriber}"
+
+def clean_text(val: object) -> str:
+    if val is None:
+        return ""
+    text = str(val).strip()
+    if not text or text.lower() in {"nan", "none"}:
+        return ""
+    return " ".join(text.split())
+
+def split_bunny_names(*raw_name_sources: str) -> list[str]:
+    """Split multi-bunny strings on commas, 'and', or '&' into individual names."""
+    names: list[str] = []
+    seen_lower: set[str] = set()
+
+    for src in raw_name_sources:
+        cleaned = clean_text(src)
+        if not cleaned:
+            continue
+        # Normalize ' and ' / ' & ' (case-insensitive) to commas, then split
+        parts = re.split(r"\s*,\s*|\s+(?:and|&)\s+", cleaned, flags=re.IGNORECASE)
+        for part in parts:
+            name = clean_text(part)
+            if not name:
+                continue
+            key = name.lower()
+            if key not in seen_lower:
+                seen_lower.add(key)
+                names.append(name)
+
+    return names
+

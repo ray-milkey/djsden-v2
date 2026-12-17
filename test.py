@@ -4,6 +4,7 @@ from djsden.guests import load_guests_from_airtable
 from djsden.stays import load_stays_from_airtable
 from djsden.resolve import resolve_links
 from djsden.registration_row import RegistrationRow, load_registrations_csv, build_registration_import_plan
+from djsden.db_airtable import persist_new_clients
 
 from pprint import pprint
 
@@ -118,3 +119,6 @@ if __name__ == "__main__":
         print("New client:", c.canon_email, c)
     for r in plan.new_rabbits:
         print("New rabbit:", r["key"], r)
+
+    dry_result = persist_new_clients(plan.new_clients, api_token, base_id, dry_run=True)
+    print(f"Dry result: {dry_result}")

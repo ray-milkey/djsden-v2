@@ -1,10 +1,79 @@
+from __future__ import annotations
+
 import csv
-import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from djsden.utils import normalize_email, normalize_phone, split_bunny_names, clean_text
+from typing import Any
+
 from djsden.clients import Client
+from djsden.utils import clean_text, normalize_email, normalize_phone, split_bunny_names
+
+
+@dataclass(frozen=True)
+class FieldSpec:
+    attr: str
+    csv_name: str
+    airtable_col: str
+
+
+RABBIT_FIELD_SPECS: tuple[FieldSpec, ...] = (
+    FieldSpec("rabbit_id", "Rabbit ID", "Rabbit ID"),
+    FieldSpec("name", "Bunny Name", "Name"),
+    FieldSpec("timestamp", "Timestamp", "Timestamp"),
+    FieldSpec(
+        "rhdv2_vax_date",
+        "Most Recent RHDV2 Vaccine Date",
+        "Most Recent RHDV2 Vaccine Date",
+    ),
+    FieldSpec(
+        "pellets",
+        "What pellets do your bunnies eat?",
+        "What pellets do your bunnies eat?",
+    ),
+    FieldSpec(
+        "hay",
+        "What kind of hay does your bunny eat? ",
+        "What kind of hay does your bunny eat? ",
+    ),
+    FieldSpec(
+        "greens",
+        "What greens do your bunnies like?",
+        "What greens do your bunnies like?",
+    ),
+    FieldSpec(
+        "feed_pellets_time",
+        "When do you usually feed pellets?",
+        "When do you usually feed pellets?",
+    ),
+    FieldSpec(
+        "feed_greens_time",
+        "When do you usually feed greens?",
+        "When do you usually feed greens?",
+    ),
+)
+
+RABBIT_ATTR_TO_COL: dict[str, str] = {
+    spec.attr: spec.airtable_col for spec in RABBIT_FIELD_SPECS
+}
+RABBIT_COL_TO_ATTR: dict[str, str] = {
+    spec.airtable_col: spec.attr for spec in RABBIT_FIELD_SPECS
+}
+
+
+def _get_attr_or_key(obj: Any, key: str, default: Any = None) -> Any:
+    if isinstance(obj, dict):
+        return obj.get(key, default)
+    return getattr(obj, key, default)
+
+
+def _clean_hay(raw_hay: Any) -> list[str]:
+    if isinstance(raw_hay, (list, tuple, set)):
+        items = [clean_text(str(x)) for x in raw_hay]
+    else:
+        text = clean_text(str(raw_hay or ""))
+        items = [clean_text(part) for part in text.split(",")] if text else []
+    return [item for item in items if item]
 
 
 @dataclass
@@ -22,13 +91,29 @@ class RegistrationRow:
     other_notes: str
     greens: str
     pellets: str
-    hay: str
+    hay: list[str]
+    rhdv2_vax_date: str
     feed_pellets_time: str
     feed_greens_time: str
     referral_source: str
     entry_date: str
+    timestamp: str
     bunny_names: list[str] = field(default_factory=list)
+    vax_dates_by_bunny: dict[str, str] = field(default_factory=dict)
 
+def _build_bunny_vax_map(
+    pens_and_vax: tuple[tuple[str, str], ...],
+) -> dict[str, str]:
+    vax_by_bunny: dict[str, str] = {}
+    for pen_names_raw, vax_raw in pens_and_vax:
+        vax_date = clean_text(vax_raw)
+        if not vax_date:
+            continue
+        for name in split_bunny_names(pen_names_raw):
+            key = clean_text(name).lower()
+            if key and key not in vax_by_bunny:
+                vax_by_bunny[key] = vax_date
+    return vax_by_bunny
 
 def _extract_date_stamp(timestamp_str: str) -> str:
     cleaned = clean_text(timestamp_str)
@@ -41,6 +126,7 @@ def _extract_date_stamp(timestamp_str: str) -> str:
             continue
     return cleaned.split()[0]
 
+
 def load_registrations_csv(csv_path: str | Path) -> tuple[list[RegistrationRow], list[str]]:
     path = Path(csv_path)
     rows: list[RegistrationRow] = []
@@ -51,7 +137,7 @@ def load_registrations_csv(csv_path: str | Path) -> tuple[list[RegistrationRow],
         if not reader.fieldnames:
             return [], [f"{path}: CSV has no header row"]
 
-        for idx, raw_row in enumerate(reader, start=2):  # line 2 is first data row
+        for idx, raw_row in enumerate(reader, start=2):
             fields = {
                 clean_text(k).replace("\n", " "): clean_text(v)
                 for k, v in raw_row.items()
@@ -77,7 +163,11 @@ def load_registrations_csv(csv_path: str | Path) -> tuple[list[RegistrationRow],
             pen1 = fields.get("Pen #1 - Bunny Name", "")
             pen2 = fields.get("Pen #2 - Bunny Name", "")
             pen3 = fields.get("Pen #3 - Bunny Name", "")
-            fallback_id = fields.get("Rabbit ID", "").split("|")[0].strip()
+            vax1 = fields.get("Pen #1 Most Recent RHDV2 Vaccine Date", "")
+            vax2 = fields.get("Pen #2 Most Recent RHDV2 Vaccine Date", "")
+            vax3 = fields.get("Pen #3 Most Recent RHDV2 Vaccine Date", "")
+
+            fallback_id = fields.get("Rabbit ID", "").split("|")[-1].strip()
 
             bunny_names = split_bunny_names(pen1, pen2, pen3)
             if not bunny_names and fallback_id:
@@ -87,14 +177,15 @@ def load_registrations_csv(csv_path: str | Path) -> tuple[list[RegistrationRow],
                 errors.append(f"Row {idx} ({canon_email}): no bunny names found")
                 continue
 
-            pellet_when = fields.get("When do you usually feed pellets?", "")
-            greens_when = fields.get("When do you usually feed greens?", "")
-            feeding_parts = [
-                f"pellets: {pellet_when}" if pellet_when else "",
-                f"greens: {greens_when}" if greens_when else "",
-            ]
-            feeding_summary = "; ".join(p for p in feeding_parts if p)
+            vax_dates_by_bunny = _build_bunny_vax_map(
+                (
+                    (pen1, vax1),
+                    (pen2, vax2),
+                    (pen3, vax3),
+                )
+            )
 
+            timestamp = fields.get("Timestamp", "")
             rows.append(
                 RegistrationRow(
                     row_number=idx,
@@ -112,39 +203,48 @@ def load_registrations_csv(csv_path: str | Path) -> tuple[list[RegistrationRow],
                     other_notes=fields.get(
                         "Any other notes about or requirements for your bunnies?", ""
                     ),
-                    greens=fields.get("What greens do your bunnies like?", ""),
-                    pellets=fields.get("What pellets do your bunnies eat?", ""),
-                    hay=fields.get("What kind of hay does your bunny eat?", ""),
-                    feed_pellets_time=pellet_when,
-                    feed_greens_time=greens_when,
+                    greens=clean_text(fields.get("What greens do your bunnies like?", "")),
+                    pellets=clean_text(fields.get("What pellets do your bunnies eat?", "")),
+                    hay=_clean_hay(fields.get("What kind of hay does your bunny eat?", "")),
+                    rhdv2_vax_date=clean_text(
+                        fields.get("Most Recent RHDV2 Vaccine Date", "")
+                    ),
+                    feed_pellets_time=clean_text(
+                        fields.get("When do you usually feed pellets?", "")
+                    ),
+                    feed_greens_time=clean_text(
+                        fields.get("When do you usually feed greens?", "")
+                    ),
                     referral_source=fields.get("How did you find out about DJ's Den?", ""),
-                    entry_date=_extract_date_stamp(fields.get("Timestamp", "")),
+                    entry_date=_extract_date_stamp(timestamp),
+                    timestamp=timestamp,
                     bunny_names=bunny_names,
+                    vax_dates_by_bunny=vax_dates_by_bunny,
                 )
             )
 
     return rows, errors
 
+
 @dataclass
 class RecordUpdate:
-    entity_type: str       # "Client" or "Rabbit"
-    key: str               # canonical email or rabbit key
+    entity_type: str
+    key: str
     airtable_id: str | None
-    changes: dict[str, tuple[str, str]]  # field -> (old_val, new_val)
-    appended_logs: dict[str, str]        # field -> stamped entry added
+    changes: dict[str, tuple[Any, Any]]
+    appended_logs: dict[str, str]
 
 
 @dataclass
 class ImportPlan:
     new_clients: list[Client] = field(default_factory=list)
     updated_clients: list[RecordUpdate] = field(default_factory=list)
-    new_rabbits: list[dict] = field(default_factory=list)  # swap to Rabbit(...) once your Rabbit dataclass fields match
+    new_rabbits: list[dict[str, Any]] = field(default_factory=list)
     updated_rabbits: list[RecordUpdate] = field(default_factory=list)
     parse_errors: list[str] = field(default_factory=list)
 
 
 def _stamp_note(date_stamp: str, text: str, existing_log: str) -> str | None:
-    """Return a new date-stamped line if non-empty and not already present."""
     cleaned = clean_text(text)
     if not cleaned or cleaned.lower() in {"no", "n/a", "none"}:
         return None
@@ -157,7 +257,7 @@ def _stamp_note(date_stamp: str, text: str, existing_log: str) -> str | None:
 def build_registration_import_plan(
     reg_rows: list[RegistrationRow],
     clients_by_email: dict[str, Client],
-    rabbits_by_key: dict[str, object],
+    rabbits_by_key: dict[str, Any],
 ) -> ImportPlan:
     plan = ImportPlan()
     staged_clients: dict[str, Client] = dict(clients_by_email)
@@ -166,13 +266,13 @@ def build_registration_import_plan(
     for row in reg_rows:
         stamp = row.entry_date
 
-        # --- 1. Client: create if missing, otherwise collect field/log updates ---
+        # --- 1. Client ---
         if row.canon_email not in staged_clients:
             new_client = Client(
                 canon_email=row.canon_email,
                 raw_email=row.raw_email,
                 name=row.owner_name,
-                timestamp=row.raw_fields.get("Timestamp", ""),
+                timestamp=row.timestamp,
                 address=row.address,
                 telephone=row.phone,
                 preferred_contact=row.preferred_contact,
@@ -186,10 +286,9 @@ def build_registration_import_plan(
             staged_clients[row.canon_email] = new_client
         else:
             existing_client = staged_clients[row.canon_email]
-            changes: dict[str, tuple[str, str]] = {}
+            changes: dict[str, tuple[Any, Any]] = {}
             appended: dict[str, str] = {}
 
-            # Address & phone: fill if blank, or record diff if changed
             if row.address:
                 old_addr = clean_text(existing_client.address)
                 if not old_addr:
@@ -239,61 +338,104 @@ def build_registration_import_plan(
                     )
                 )
 
-        # --- 2. Rabbits: fan out multi-bunny names into individual records ---
-        feeding_summary = "; ".join(
-            part
-            for part in (
-                f"pellets: {row.feed_pellets_time}" if row.feed_pellets_time else "",
-                f"greens: {row.feed_greens_time}" if row.feed_greens_time else "",
-            )
-            if part
-        )
-
+        # --- 2. Rabbits ---
         for bunny_name in row.bunny_names:
             r_key = f"{row.canon_email} | {bunny_name.lower()}"
             if r_key not in staged_rabbit_keys:
+                vax_date = row.vax_dates_by_bunny.get(
+                    clean_text(bunny_name).lower(), ""
+                )
                 plan.new_rabbits.append(
                     {
                         "key": r_key,
+                        "rabbit_id": r_key,
                         "name": bunny_name,
                         "owner_email": row.canon_email,
-                        "health_concerns": _stamp_note(stamp, row.health_concerns, "") or "",
-                        "other_notes": _stamp_note(stamp, row.other_notes, "") or "",
-                        "greens_preferences": _stamp_note(stamp, row.greens, "") or "",
-                        "pellet_preferences": _stamp_note(stamp, row.pellets, "") or "",
-                        "feeding_times": _stamp_note(stamp, feeding_summary, "") or "",
+                        "timestamp": row.timestamp,
+                        "rhdv2_vax_date": vax_date,
+                        "pellets": row.pellets,
+                        "hay": list(row.hay),
+                        "greens": row.greens,
+                        "feed_pellets_time": row.feed_pellets_time,
+                        "feed_greens_time": row.feed_greens_time,
                     }
                 )
                 staged_rabbit_keys.add(r_key)
             else:
                 existing_rabbit = rabbits_by_key[r_key]
-                r_changes: dict[str, tuple[str, str]] = {}
-                r_appended: dict[str, str] = {}
+                r_changes: dict[str, tuple[Any, Any]] = {}
 
-                log_sources = {
-                    "health_concerns": row.health_concerns,
-                    "other_notes": row.other_notes,
-                    "greens_preferences": row.greens,
-                    "pellet_preferences": row.pellets,
-                    "feeding_times": feeding_summary,
-                }
-                for attr, raw_val in log_sources.items():
-                    current_val = str(getattr(existing_rabbit, attr, "") or "")
-                    stamped = _stamp_note(stamp, raw_val, current_val)
-                    if stamped:
-                        updated_text = f"{current_val}\n{stamped}".strip()
-                        setattr(existing_rabbit, attr, updated_text)
-                        r_appended[attr] = stamped
+                for attr, new_val in (
+                    ("rhdv2_vax_date", row.rhdv2_vax_date),
+                    ("pellets", row.pellets),
+                    ("greens", row.greens),
+                    ("feed_pellets_time", row.feed_pellets_time),
+                    ("feed_greens_time", row.feed_greens_time),
+                ):
+                    if not new_val:
+                        continue
+                    old_val = clean_text(str(_get_attr_or_key(existing_rabbit, attr, "") or ""))
+                    if old_val != new_val:
+                        if isinstance(existing_rabbit, dict):
+                            existing_rabbit[attr] = new_val
+                        else:
+                            setattr(existing_rabbit, attr, new_val)
+                        r_changes[attr] = (old_val, new_val)
 
-                if r_changes or r_appended:
+                new_hay = _clean_hay(row.hay)
+                if new_hay:
+                    old_hay = _clean_hay(_get_attr_or_key(existing_rabbit, "hay", []))
+                    if old_hay != new_hay:
+                        if isinstance(existing_rabbit, dict):
+                            existing_rabbit["hay"] = new_hay
+                        else:
+                            setattr(existing_rabbit, "hay", new_hay)
+                        r_changes["hay"] = (old_hay, new_hay)
+
+                if r_changes:
                     plan.updated_rabbits.append(
                         RecordUpdate(
                             entity_type="Rabbit",
                             key=r_key,
-                            airtable_id=getattr(existing_rabbit, "airtable_id", None),
+                            airtable_id=_get_attr_or_key(existing_rabbit, "airtable_id", None),
                             changes=r_changes,
-                            appended_logs=r_appended,
+                            appended_logs={},
                         )
                     )
 
     return plan
+
+
+def rabbit_to_airtable_fields(
+    rabbit_item: Any,
+    owner_record_id: str | None = None,
+    *,
+    include_empty: bool = False,
+) -> dict[str, Any]:
+    """Map a planned rabbit dict or Rabbit record to exact Airtable 'Rabbits' columns."""
+    fields: dict[str, Any] = {}
+
+    for spec in RABBIT_FIELD_SPECS:
+        val = _get_attr_or_key(rabbit_item, spec.attr, None)
+        if spec.attr == "hay":
+            val = _clean_hay(val)
+        elif isinstance(val, str):
+            val = clean_text(val)
+        fields[spec.airtable_col] = val
+
+    if owner_record_id:
+        fields["Clients"] = [owner_record_id]
+
+    if include_empty:
+        return fields
+
+    cleaned: dict[str, Any] = {}
+    for col, val in fields.items():
+        if val is None:
+            continue
+        if isinstance(val, str) and val.strip() == "":
+            continue
+        if isinstance(val, (list, tuple, set, dict)) and len(val) == 0:
+            continue
+        cleaned[col] = val
+    return cleaned

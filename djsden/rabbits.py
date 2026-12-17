@@ -52,7 +52,7 @@ class Rabbit:
     record_id: str
     rabbit_id: str
     rabbit_name: str
-    owner_name: str = ""
+    #owner_name: str = ""
     owner_email: str = ""
     notes: str = ""
     timestamp: str = ""
@@ -84,7 +84,7 @@ def parse_rabbit_record(record: dict[str, Any]) -> Rabbit:
     fields = record.get("fields", {})
 
     rabbit_id = _as_str(fields.get("Rabbit ID"))
-    rabbit_name = _as_str(fields.get("Rabbit Name"))
+    rabbit_name = _as_str(fields.get("Name"))
 
     owner_email = ""
     if "|" in rabbit_id:
@@ -94,7 +94,7 @@ def parse_rabbit_record(record: dict[str, Any]) -> Rabbit:
         record_id=record_id,
         rabbit_id=rabbit_id,
         rabbit_name=rabbit_name,
-        owner_name=_as_str(fields.get("Owner's Name")),
+        #owner_name=_as_str(fields.get("Owner Name")),
         owner_email=owner_email,
         notes=str(fields.get("Notes") or "").strip(),
         timestamp=_as_str(fields.get("Timestamp")),

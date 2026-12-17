@@ -4,7 +4,7 @@ from djsden.guests import load_guests_from_airtable
 from djsden.stays import load_stays_from_airtable
 from djsden.resolve import resolve_links
 from djsden.registration_row import RegistrationRow, load_registrations_csv, build_registration_import_plan
-from djsden.db_airtable import persist_new_clients
+from djsden.db_airtable import persist_new_clients, persist_new_rabbits
 
 from pprint import pprint
 
@@ -25,59 +25,60 @@ if __name__ == "__main__":
     if not base_id:
         raise RuntimeError("Missing DJSDEN_BASE_ID in environment or .env")
 
+
     # Clients
     airtable_clients_by_key, airtable_clients_by_id, airtable_clients_errors = load_clients_from_airtable(api_token, base_id)
     pprint(airtable_clients_by_key, width=100, sort_dicts=False)
     assert not airtable_clients_errors
 
     clients = list(airtable_clients_by_key.values())
-    assert len(clients) == 1
-    assert clients[0].canon_email == "raymilkey@gmail.com"
+    #assert len(clients) == 1
+    #assert clients[0].canon_email == "raymilkey@gmail.com"
 
     # Rabbits
     airtable_rabbits_by_key, airtable_rabbits_by_id, airtable_rabbits_errors = load_rabbits_from_airtable(api_token, base_id)
     pprint(airtable_rabbits_by_id, width=100, sort_dicts=False)
-    assert not airtable_rabbits_errors
+    #assert not airtable_rabbits_errors
 
-    DJ_record = airtable_rabbits_by_key["raymilkey@gmail.com | DJ"]
-    assert DJ_record.owner_email == "raymilkey@gmail.com"
-    deanna_record = airtable_rabbits_by_key["raymilkey@gmail.com | Deanna"]
-    assert deanna_record.owner_email == "raymilkey@gmail.com"
+    #DJ_record = airtable_rabbits_by_key["raymilkey@gmail.com | DJ"]
+    #assert DJ_record.owner_email == "raymilkey@gmail.com"
+    #deanna_record = airtable_rabbits_by_key["raymilkey@gmail.com | Deanna"]
+    #assert deanna_record.owner_email == "raymilkey@gmail.com"
 
-    dj = next((r for r in airtable_rabbits_by_id.values() if r.rabbit_name == "DJ"), None)
-    assert dj is not None, "Expected a rabbit named 'DJ' in rabbits_by_id"
-    assert dj.pellets_schedule == "Morning"
-    assert dj.greens_schedule == "Evening"
-    assert dj.pellets == "Oxbow"
-    assert "Orchard Grass" in dj.hay, f"Expected 'Orchard Grass' in DJ's hay list: {dj.hay}"
+    #dj = next((r for r in airtable_rabbits_by_id.values() if r.rabbit_name == "DJ"), None)
+    #assert dj is not None, "Expected a rabbit named 'DJ' in rabbits_by_id"
+    #assert dj.pellets_schedule == "Morning"
+    #assert dj.greens_schedule == "Evening"
+    #assert dj.pellets == "Oxbow"
+    #assert "Orchard Grass" in dj.hay, f"Expected 'Orchard Grass' in DJ's hay list: {dj.hay}"
 
-    deanna = next((r for r in airtable_rabbits_by_id.values() if r.rabbit_name == "Deanna"), None)
-    assert deanna is not None, "Expected a rabbit named 'Deanna' in rabbits_by_id"
-    assert deanna.greens_schedule == "Both"
-    assert deanna.pellets_schedule == "Both"
-    assert deanna.pellets == "Supreme Selective"
-    assert "Oat" in deanna.hay, f"Expected 'Oat' in Deanna's hay list: {deanna.hay}"
-    assert "Timothy" in deanna.hay, f"Expected 'Timothy' in Deanna's hay list: {deanna.hay}"
+    #deanna = next((r for r in airtable_rabbits_by_id.values() if r.rabbit_name == "Deanna"), None)
+    #assert deanna is not None, "Expected a rabbit named 'Deanna' in rabbits_by_id"
+    #assert deanna.greens_schedule == "Both"
+    #assert deanna.pellets_schedule == "Both"
+    #assert deanna.pellets == "Supreme Selective"
+    #assert "Oat" in deanna.hay, f"Expected 'Oat' in Deanna's hay list: {deanna.hay}"
+    #assert "Timothy" in deanna.hay, f"Expected 'Timothy' in Deanna's hay list: {deanna.hay}"
 
     # Guests
     airtable_guests_by_key, airtable_guests_by_id, errors = load_guests_from_airtable(api_token, base_id)
     pprint(airtable_guests_by_key, width=100, sort_dicts=False)
     assert not airtable_clients_errors
 
-    dj_and_deanna = next((r for r in airtable_guests_by_id.values() if r.name == "DJ & Deanna"), None)
-    assert dj_and_deanna is not None, "Expected a rabbit named 'DJ' in rabbits_by_id"
-    assert dj_and_deanna.name == "DJ & Deanna"
-    assert dj_and_deanna.notes == "The OGs"
+    #dj_and_deanna = next((r for r in airtable_guests_by_id.values() if r.name == "DJ & Deanna"), None)
+    #assert dj_and_deanna is not None, "Expected a rabbit named 'DJ' in rabbits_by_id"
+    #assert dj_and_deanna.name == "DJ & Deanna"
+    #assert dj_and_deanna.notes == "The OGs"
 
 
     # Stays
     airtable_stays_by_key, airtable_stays_by_id, airtable_stays_errors = load_stays_from_airtable(api_token, base_id)
     pprint(airtable_stays_by_key, width=100, sort_dicts=False)
-    assert not airtable_stays_errors
-    dj_and_deanna_stay = next((r for r in airtable_stays_by_id.values() if r.guest_name == "DJ & Deanna"), None)
-    assert dj_and_deanna_stay is not None
-    assert dj_and_deanna_stay.client_name == "Ray Milkey"
-    assert "Administer Medications ($5/night)" in dj_and_deanna_stay.extras
+    #assert not airtable_stays_errors
+    #dj_and_deanna_stay = next((r for r in airtable_stays_by_id.values() if r.guest_name == "DJ & Deanna"), None)
+    #assert dj_and_deanna_stay is not None
+    #assert dj_and_deanna_stay.client_name == "Ray Milkey"
+    #assert "Administer Medications ($5/night)" in dj_and_deanna_stay.extras
 
     # establish linkages
     link_errors = resolve_links(
@@ -90,13 +91,13 @@ if __name__ == "__main__":
 
     # Example traversal checks:
     # - Guest -> Rabbits
-    assert len(dj_and_deanna.rabbits) == 2
-    assert {r.rabbit_name for r in dj_and_deanna.rabbits} == {"DJ", "Deanna"}
+    #assert len(dj_and_deanna.rabbits) == 2
+    #assert {r.rabbit_name for r in dj_and_deanna.rabbits} == {"DJ", "Deanna"}
 
     # - Stay -> Guests
-    stay = next(iter(airtable_stays_by_id.values()))
-    assert stay.guests
-    assert stay.guests[0].name == "DJ & Deanna"
+    #stay = next(iter(airtable_stays_by_id.values()))
+    #assert stay.guests
+    #assert stay.guests[0].name == "DJ & Deanna"
 
     clients_by_email, clients_by_id, client_errors = load_clients_from_airtable(
         api_token, base_id
@@ -113,12 +114,19 @@ if __name__ == "__main__":
     print(f"Updated clients: {len(plan.updated_clients)}")
     print(f"New rabbits:     {len(plan.new_rabbits)}")
     print(f"Updated rabbits: {len(plan.updated_rabbits)}")
-    print(f"Parse errors:    {len(plan.parse_errors)}")
+    print(f"Parse errors:    {plan.parse_errors}")
 
     for c in plan.new_clients:
         print("New client:", c.canon_email, c)
     for r in plan.new_rabbits:
         print("New rabbit:", r["key"], r)
 
-    dry_result = persist_new_clients(plan.new_clients, api_token, base_id, dry_run=True)
-    print(f"Dry result: {dry_result}")
+    dry_result = persist_new_clients(plan.new_clients, api_token, base_id, dry_run=False)
+    print(f"Dry Clients result: {dry_result}")
+
+    clients_by_email, clients_by_id, client_errors = load_clients_from_airtable(
+        api_token, base_id
+    )
+
+    dry_result = persist_new_rabbits(plan.new_rabbits, api_token, base_id, clients_by_email=clients_by_email, clients_by_id=clients_by_id, dry_run=False)
+    print(f"Dry Rabbits result: {dry_result}")

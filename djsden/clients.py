@@ -18,14 +18,21 @@ class Client:
     bunny_notes: str = ""
     referral_source: str = ""
     rabbits_raw: str = ""
+    rabbit_ids: list[str] = field(default_factory=list)
     stay_record_ids: list[str] = field(default_factory=list)
     airtable_id: str | None = None
+    # Populated during link resolution
+    rabbits: list = field(default_factory=list)
+    stays: list = field(default_factory=list)
 
     @classmethod
     def from_airtable(cls, record: dict) -> "Client":
         fields = record.get("fields", {})
         raw_email = str(fields.get("Email address", "")).strip()
         canon_email = normalize_email(raw_email)
+
+        rabbits = fields.get("Rabbits", [])
+        rabbit_ids = rabbits if isinstance(rabbits, list) else []
 
         stays = fields.get("Stays", [])
         stay_ids = stays if isinstance(stays, list) else []
@@ -50,6 +57,7 @@ class Client:
                 fields.get("How did you find out about DJ's Den?", "")
             ).strip(),
             rabbits_raw=str(fields.get("Rabbits", "")).strip(),
+            rabbit_ids=rabbit_ids,
             stay_record_ids=stay_ids,
             airtable_id=record.get("id"),
         )
@@ -59,17 +67,18 @@ def load_clients_from_airtable(
     api_token: str,
     base_id: str,
     table_name: str = "Clients",
-) -> tuple[dict[str, Client], list[tuple[str, str, str]]]:
-    """Read Clients from Airtable into a dict keyed by canonical email.
+) -> tuple[dict[str, Client], dict[str, Client], list[tuple[str, str, str]]]:
+    """Read Clients from Airtable into dicts keyed by canonical email and Airtable record ID.
 
-    Returns (clients_by_email, errors), where errors contains
+    Returns (clients_by_email, clients_by_id, errors), where errors contains
     (record_id, raw_email, reason) for any rows that failed normalization.
     """
     api = Api(api_token)
     table = api.table(base_id, table_name)
     records = table.all()
 
-    clients: dict[str, Client] = {}
+    clients_by_email: dict[str, Client] = {}
+    clients_by_id: dict[str, Client] = {}
     errors: list[tuple[str, str, str]] = []
 
     for rec in records:
@@ -81,17 +90,19 @@ def load_clients_from_airtable(
             errors.append((rec_id, raw_email, str(exc)))
             continue
 
-        if client.canon_email in clients:
+        if client.canon_email in clients_by_email:
             errors.append(
                 (
                     rec_id,
                     raw_email,
                     f"Duplicate canonical email {client.canon_email!r} "
-                    f"(already seen in {clients[client.canon_email].airtable_id})",
+                    f"(already seen in {clients_by_email[client.canon_email].airtable_id})",
                 )
             )
             continue
 
-        clients[client.canon_email] = client
+        clients_by_email[client.canon_email] = client
+        if client.airtable_id:
+            clients_by_id[client.airtable_id] = client
 
-    return clients, errors
+    return clients_by_email, clients_by_id, errors

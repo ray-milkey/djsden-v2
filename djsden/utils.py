@@ -1,4 +1,5 @@
 import re
+from typing import TypeVar
 
 
 def normalize_rabbit_name(rabbit_name: str) -> str:
@@ -119,4 +120,37 @@ def make_guest_id(
     names_csl = ", ".join(cleaned_names)
     return f"{names_csl} | {owner_email}"
 
+T = TypeVar("T")
+
+
+def resolve_ids(
+    record_ids: list[str],
+    by_id: dict[str, T],
+    *,
+    owner_desc: str,
+    field_name: str,
+    errors: list[str],
+) -> list[T]:
+    """
+    Resolve Airtable record IDs into model instances, preserving order and
+    deduplicating while recording any missing target IDs in `errors`.
+    """
+    resolved: list[T] = []
+    seen_ids: set[str] = set()
+
+    for rec_id in record_ids:
+        if rec_id in seen_ids:
+            continue
+        seen_ids.add(rec_id)
+
+        target = by_id.get(rec_id)
+        if target is None:
+            errors.append(
+                f"{owner_desc}: unresolved {field_name} ID {rec_id!r}"
+            )
+            continue
+
+        resolved.append(target)
+
+    return resolved
 

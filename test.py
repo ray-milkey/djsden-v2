@@ -1,18 +1,10 @@
-from djsden.utils import normalize_rabbit_name
-from djsden.utils import parse_rabbit_names
-from djsden.utils import make_rabbit_key
-from djsden.utils import make_stay_id
 from djsden.clients import load_clients_from_airtable
 from djsden.rabbits import load_rabbits_from_airtable
 from djsden.guests import load_guests_from_airtable
 from djsden.stays import load_stays_from_airtable
+from djsden.resolve import resolve_links
 
-import sys
 from pprint import pprint
-
-
-from datetime import date
-
 
 if __name__ == "__main__":
 
@@ -30,11 +22,11 @@ if __name__ == "__main__":
         raise RuntimeError("Missing DJSDEN_BASE_ID in environment or .env")
 
     # Clients
-    airtable_clients, airtable_clients_errors = load_clients_from_airtable(api_token, base_id)
-    pprint(airtable_clients, width=100, sort_dicts=False)
+    airtable_clients_by_key, airtable_clients_by_id, airtable_clients_errors = load_clients_from_airtable(api_token, base_id)
+    pprint(airtable_clients_by_key, width=100, sort_dicts=False)
     assert not airtable_clients_errors
 
-    clients = list(airtable_clients.values())
+    clients = list(airtable_clients_by_key.values())
     assert len(clients) == 1
     assert clients[0].canon_email == "raymilkey@gmail.com"
 
@@ -82,3 +74,22 @@ if __name__ == "__main__":
     assert dj_and_deanna_stay is not None
     assert dj_and_deanna_stay.client_name == "Ray Milkey"
     assert "Administer Medications ($5/night)" in dj_and_deanna_stay.extras
+
+    # establish linkages
+    link_errors = resolve_links(
+        airtable_clients_by_id,
+        airtable_rabbits_by_id,
+        airtable_guests_by_id,
+        airtable_stays_by_id,
+    )
+    assert not link_errors, f"Link errors found: {link_errors}"
+
+    # Example traversal checks:
+    # - Guest -> Rabbits
+    assert len(dj_and_deanna.rabbits) == 2
+    assert {r.rabbit_name for r in dj_and_deanna.rabbits} == {"DJ", "Deanna"}
+
+    # - Stay -> Guests
+    stay = next(iter(airtable_stays_by_id.values()))
+    assert stay.guests
+    assert stay.guests[0].name == "DJ & Deanna"

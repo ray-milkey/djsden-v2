@@ -65,8 +65,8 @@ def normalize_email(email: str) -> str:
 
 def make_rabbit_key(canon_owner_name: str, canon_rabbit_name: str) -> str:
     """Build a canonical composite key for a rabbit record: '<owner> | <rabbit>'."""
-    owner = canon_owner_name.strip()
-    rabbit = canon_rabbit_name.strip()
+    owner = canon_owner_name.strip().lower()
+    rabbit = canon_rabbit_name.strip().lower()
 
     if not owner:
         raise ValueError("Canonical owner name cannot be empty")

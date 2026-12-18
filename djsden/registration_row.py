@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from djsden.clients import Client
-from djsden.utils import clean_text, normalize_email, normalize_phone, split_bunny_names
+from djsden.utils import clean_text, normalize_email, normalize_phone, split_bunny_names, make_rabbit_key
 
 
 @dataclass(frozen=True)
@@ -100,6 +100,7 @@ class RegistrationRow:
     timestamp: str
     bunny_names: list[str] = field(default_factory=list)
     vax_dates_by_bunny: dict[str, str] = field(default_factory=dict)
+
 
 def _build_bunny_vax_map(
     pens_and_vax: tuple[tuple[str, str], ...],
@@ -262,6 +263,10 @@ def build_registration_import_plan(
     plan = ImportPlan()
     staged_clients: dict[str, Client] = dict(clients_by_email)
     staged_rabbit_keys: set[str] = set(rabbits_by_key.keys())
+    staged_rabbits: dict[str, Any] = dict(rabbits_by_key)
+
+    staged_clients: dict[str, Client] = dict(clients_by_email)
+    staged_rabbits: dict[str, Any] = dict(rabbits_by_key)
 
     for row in reg_rows:
         stamp = row.entry_date
@@ -340,37 +345,37 @@ def build_registration_import_plan(
 
         # --- 2. Rabbits ---
         for bunny_name in row.bunny_names:
-            r_key = f"{row.canon_email} | {bunny_name.lower()}"
-            if r_key not in staged_rabbit_keys:
-                vax_date = row.vax_dates_by_bunny.get(
-                    clean_text(bunny_name).lower(), ""
-                )
-                plan.new_rabbits.append(
-                    {
-                        "key": r_key,
-                        "rabbit_id": r_key,
-                        "name": bunny_name,
-                        "owner_email": row.canon_email,
-                        "timestamp": row.timestamp,
-                        "rhdv2_vax_date": vax_date,
-                        "pellets": row.pellets,
-                        "hay": list(row.hay),
-                        "greens": row.greens,
-                        "feed_pellets_time": row.feed_pellets_time,
-                        "feed_greens_time": row.feed_greens_time,
-                    }
-                )
-                staged_rabbit_keys.add(r_key)
-            else:
+            r_key = make_rabbit_key(row.canon_email, bunny_name)
+            vax_date = row.vax_dates_by_bunny.get(
+                clean_text(bunny_name).lower(), ""
+            )
+
+            if r_key not in staged_rabbits:
+                new_rabbit = {
+                    "key": r_key,
+                    "rabbit_id": r_key,
+                    "name": bunny_name,
+                    "owner_email": row.canon_email,
+                    "timestamp": row.timestamp,
+                    "rhdv2_vax_date": vax_date,
+                    "pellets": row.pellets,
+                    "hay": list(row.hay),
+                    "greens": row.greens,
+                    "feed_pellets_time": row.feed_pellets_time,
+                    "feed_greens_time": row.feed_greens_time,
+                }
+                plan.new_rabbits.append(new_rabbit)
+                staged_rabbits[r_key] = new_rabbit
+            elif r_key in rabbits_by_key:
                 existing_rabbit = rabbits_by_key[r_key]
                 r_changes: dict[str, tuple[Any, Any]] = {}
 
                 for attr, new_val in (
-                    ("rhdv2_vax_date", row.rhdv2_vax_date),
-                    ("pellets", row.pellets),
-                    ("greens", row.greens),
-                    ("feed_pellets_time", row.feed_pellets_time),
-                    ("feed_greens_time", row.feed_greens_time),
+                        ("rhdv2_vax_date", vax_date or row.rhdv2_vax_date),
+                        ("pellets", row.pellets),
+                        ("greens", row.greens),
+                        ("feed_pellets_time", row.feed_pellets_time),
+                        ("feed_greens_time", row.feed_greens_time),
                 ):
                     if not new_val:
                         continue
@@ -402,7 +407,18 @@ def build_registration_import_plan(
                             appended_logs={},
                         )
                     )
-
+            else:
+                # Same-batch duplicate already queued in plan.new_rabbits:
+                # fill in missing fields without creating a RecordUpdate (no airtable_id).
+                staged_rabbit = staged_rabbits[r_key]
+                if vax_date and not staged_rabbit.get("rhdv2_vax_date"):
+                    staged_rabbit["rhdv2_vax_date"] = vax_date
+                for key in ("pellets", "greens", "feed_pellets_time", "feed_greens_time"):
+                    val = getattr(row, key, "")
+                    if val and not staged_rabbit.get(key):
+                        staged_rabbit[key] = val
+                if row.hay and not staged_rabbit.get("hay"):
+                    staged_rabbit["hay"] = list(row.hay)
     return plan
 
 

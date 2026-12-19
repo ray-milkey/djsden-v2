@@ -158,8 +158,10 @@ def load_registrations_csv(csv_path: str | Path) -> tuple[list[RegistrationRow],
             try:
                 phone = normalize_phone(raw_phone)
             except ValueError as exc:
-                errors.append(f"Row {idx} ({canon_email}): {exc}")
-                continue
+                phone = "(000) 000-0000"
+                errors.append(
+                    f"Row {idx} ({canon_email}): invalid phone {raw_phone!r} ({exc}); defaulted to {phone}"
+                )
 
             pen1 = fields.get("Pen #1 - Bunny Name", "")
             pen2 = fields.get("Pen #2 - Bunny Name", "")

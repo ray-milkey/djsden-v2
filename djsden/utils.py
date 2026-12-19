@@ -17,12 +17,15 @@ def normalize_whitespace(value: str | None) -> str:
     return " ".join(value.split())
 
 def parse_rabbit_names(raw_names: str) -> list[str]:
-    """Split a form name string on commas, '&', or 'and', canonicalizing each entry."""
+    """Split a form name string on commas, slashes, '&', or 'and', canonicalizing each entry."""
     if not raw_names:
         return []
 
-    # Split on commas, ampersands, or standalone 'and' (case-insensitive).
-    parts = re.split(r"\s*(?:,|&|\band\b)\s*", raw_names, flags=re.IGNORECASE)
+    parts = re.split(
+        r"(?:,\s*|\s+)(?:and|&)\s+|\s*[,/]\s*",
+        raw_names,
+        flags=re.IGNORECASE,
+    )
 
     normalized: list[str] = []
     for part in parts:
@@ -30,7 +33,6 @@ def parse_rabbit_names(raw_names: str) -> list[str]:
         if cleaned:
             normalized.append(cleaned)
     return normalized
-
 def normalize_email(email: str) -> str:
     """Normalize an email address by lowercasing and stripping dots from the local part."""
     if not isinstance(email, str):
@@ -185,7 +187,7 @@ def clean_text(val: object) -> str:
     return " ".join(text.split())
 
 def split_bunny_names(*raw_name_sources: str) -> list[str]:
-    """Split multi-bunny strings on commas, 'and', or '&' into individual names."""
+    """Split multi-bunny strings on commas, slashes, 'and', or '&' into individual names."""
     names: list[str] = []
     seen_lower: set[str] = set()
 
@@ -193,8 +195,11 @@ def split_bunny_names(*raw_name_sources: str) -> list[str]:
         cleaned = clean_text(src)
         if not cleaned:
             continue
-        # Normalize ' and ' / ' & ' (case-insensitive) to commas, then split
-        parts = re.split(r"\s*,\s*|\s+(?:and|&)\s+", cleaned, flags=re.IGNORECASE)
+        parts = re.split(
+            r"(?:,\s*|\s+)(?:and|&)\s+|\s*[,/]\s*",
+            cleaned,
+            flags=re.IGNORECASE,
+        )
         for part in parts:
             name = clean_text(part)
             if not name:
@@ -205,4 +210,3 @@ def split_bunny_names(*raw_name_sources: str) -> list[str]:
                 names.append(name)
 
     return names
-
